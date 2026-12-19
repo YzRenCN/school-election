@@ -1,21 +1,25 @@
+# Cloudflare Pages Configuration
+
 name = "school-election"
 
-pages_build_output_dir = "."
+# 前端静态文件目录
+pages_build_output_dir = "./public"
 
+# Workers Runtime 兼容日期
 compatibility_date = "2026-12-20"
 
-# Cloudflare D1 数据库
+# D1 Database
 [[d1_databases]]
 binding = "DB"
 database_name = "school-election-db"
 database_id = "2c558dfc-ef22-4ec6-8a58-d72d55e2fa6b"
 
-# Cloudflare KV 缓存
+# KV Namespace
 [[kv_namespaces]]
 binding = "CANDIDATE_CACHE"
 id = "02dc5dfbd44444e0878f17ce5e4f3606"
 
-# 普通环境变量
+# 非敏感环境变量
 [vars]
 APP_ENV = "production"
 SITE_NAME = "校长选举委员会"
