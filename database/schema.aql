@@ -1,19 +1,11 @@
-
--- ============================================================
--- 校长选举委员会
--- Cloudflare D1 / SQLite
--- Schema Version: 1.0
--- ============================================================
-
 PRAGMA foreign_keys = ON;
 
--- ------------------------------------------------------------
--- 1. candidates
--- 候选人信息及选举统计
--- ------------------------------------------------------------
+-- =========================================
+-- 1. 候选人表
+-- =========================================
 
 CREATE TABLE IF NOT EXISTS candidates (
-    id TEXT PRIMARY KEY NOT NULL,
+    id TEXT PRIMARY KEY,
 
     name TEXT NOT NULL
         CHECK (length(trim(name)) BETWEEN 2 AND 30),
@@ -21,30 +13,27 @@ CREATE TABLE IF NOT EXISTS candidates (
     bio TEXT NOT NULL
         CHECK (length(trim(bio)) BETWEEN 1 AND 100),
 
-    avatar_url TEXT NOT NULL
-        CHECK (length(avatar_url) BETWEEN 1 AND 2048),
+    avatar_url TEXT
+        CHECK (
+            avatar_url IS NULL
+            OR (
+                length(avatar_url) <= 2048
+                AND avatar_url LIKE 'https://%'
+            )
+        ),
 
-    -- 赞成票数量
     upvote_count INTEGER NOT NULL DEFAULT 0
         CHECK (upvote_count >= 0),
 
-    -- 反对票数量
     downvote_count INTEGER NOT NULL DEFAULT 0
         CHECK (downvote_count >= 0),
 
-    -- 净支持度：赞成票 - 反对票
     net_score INTEGER GENERATED ALWAYS AS (
         upvote_count - downvote_count
     ) STORED,
 
-    -- 首次获得赞成票的时间
-    first_upvote_at INTEGER DEFAULT NULL,
+    first_upvote_at INTEGER,
 
-    -- active: 正常参选
-    -- impeached: 弹劾中
-    -- elected: 已当选
-    -- expired: 超时淘汰
-    -- rejected: 内容审核未通过
     status TEXT NOT NULL DEFAULT 'active'
         CHECK (
             status IN (
@@ -60,93 +49,58 @@ CREATE TABLE IF NOT EXISTS candidates (
 
     updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
 
-    -- 创建后 3 小时
-    expires_at INTEGER NOT NULL DEFAULT (
-        unixepoch() + 10800
-    )
+    expires_at INTEGER NOT NULL DEFAULT (unixepoch() + 10800)
 );
 
--- 候选人最新列表
-CREATE INDEX IF NOT EXISTS idx_candidates_created_at
-ON candidates(created_at DESC);
 
--- 净支持度排行榜
-CREATE INDEX IF NOT EXISTS idx_candidates_net_score
-ON candidates(net_score DESC, upvote_count DESC);
-
--- 候选人状态查询
-CREATE INDEX IF NOT EXISTS idx_candidates_status
-ON candidates(status);
-
--- 三小时自动淘汰任务
-CREATE INDEX IF NOT EXISTS idx_candidates_expiration
-ON candidates(status, expires_at, upvote_count);
-
-
--- ------------------------------------------------------------
--- 2. vote_log
--- 赞成、反对评价记录
--- ------------------------------------------------------------
+-- =========================================
+-- 2. 投票记录表
+-- =========================================
 
 CREATE TABLE IF NOT EXISTS vote_log (
-    id TEXT PRIMARY KEY NOT NULL,
+    id TEXT PRIMARY KEY,
 
     candidate_id TEXT NOT NULL,
 
-    -- up: 赞成
-    -- down: 反对
     vote_type TEXT NOT NULL
         CHECK (vote_type IN ('up', 'down')),
 
-    -- 只存储经过服务端密钥 HMAC 处理的 IP 标识
-    -- 禁止保存原始 IP
     ip_hash TEXT NOT NULL
         CHECK (length(ip_hash) = 64),
 
-    -- UTC Unix 时间戳
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
 
-    -- UTC 整点小时编号：floor(created_at / 3600)
-    -- 同一个 IP 对同一候选人在同一小时只能评价一次
     hour_bucket INTEGER NOT NULL,
 
     FOREIGN KEY (candidate_id)
         REFERENCES candidates(id)
         ON DELETE CASCADE,
 
-    -- 每个 IP、每个候选人、每个 UTC 小时只能有一条记录
-    CONSTRAINT uq_vote_candidate_ip_hour
-        UNIQUE (candidate_id, ip_hash, hour_bucket)
+    -- 同一个 IP 对同一个候选人
+    -- 每个 UTC 自然小时只能投一次
+    UNIQUE (
+        candidate_id,
+        ip_hash,
+        hour_bucket
+    )
 );
 
--- 候选人评价记录查询
-CREATE INDEX IF NOT EXISTS idx_vote_log_candidate_time
-ON vote_log(candidate_id, created_at DESC);
 
--- IP 操作记录查询
-CREATE INDEX IF NOT EXISTS idx_vote_log_ip_time
-ON vote_log(ip_hash, created_at DESC);
-
-
--- ------------------------------------------------------------
--- 3. comments
--- 候选人评论
--- ------------------------------------------------------------
+-- =========================================
+-- 3. 评论表
+-- =========================================
 
 CREATE TABLE IF NOT EXISTS comments (
-    id TEXT PRIMARY KEY NOT NULL,
+    id TEXT PRIMARY KEY,
 
     candidate_id TEXT NOT NULL,
 
-    -- 昵称必填
     nickname TEXT NOT NULL
         CHECK (length(trim(nickname)) BETWEEN 1 AND 20),
 
     content TEXT NOT NULL
         CHECK (length(trim(content)) BETWEEN 1 AND 300),
 
-    -- visible: 正常展示
-    -- hidden: 隐藏
     status TEXT NOT NULL DEFAULT 'visible'
         CHECK (status IN ('visible', 'hidden')),
 
@@ -157,93 +111,119 @@ CREATE TABLE IF NOT EXISTS comments (
         ON DELETE CASCADE
 );
 
--- 候选人评论列表
+
+-- =========================================
+-- 4. 候选人索引
+-- =========================================
+
+CREATE INDEX IF NOT EXISTS idx_candidates_created
+ON candidates(created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_candidates_ranking
+ON candidates(status, net_score DESC, upvote_count DESC);
+
+CREATE INDEX IF NOT EXISTS idx_candidates_status
+ON candidates(status);
+
+CREATE INDEX IF NOT EXISTS idx_candidates_expiration
+ON candidates(status, expires_at, upvote_count);
+
+
+-- =========================================
+-- 5. 投票记录索引
+-- =========================================
+
+CREATE INDEX IF NOT EXISTS idx_vote_candidate_time
+ON vote_log(candidate_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_vote_ip_time
+ON vote_log(ip_hash, created_at DESC);
+
+
+-- =========================================
+-- 6. 评论索引
+-- =========================================
+
 CREATE INDEX IF NOT EXISTS idx_comments_candidate_time
 ON comments(candidate_id, created_at DESC);
 
--- 评论状态查询
 CREATE INDEX IF NOT EXISTS idx_comments_status_time
 ON comments(status, created_at DESC);
 
 
--- ------------------------------------------------------------
--- 4. 投票自动统计触发器
--- D1 插入评价记录后自动更新候选人统计
--- ------------------------------------------------------------
+-- =========================================
+-- 7. 投票前检查
+-- 只有 active 和 impeached 候选人允许投票
+-- =========================================
 
--- 不允许向不存在、已淘汰、已当选或已拒绝的候选人投票
 CREATE TRIGGER IF NOT EXISTS trg_vote_validate_candidate
 BEFORE INSERT ON vote_log
 FOR EACH ROW
-WHEN NOT EXISTS (
-    SELECT 1
-    FROM candidates
-    WHERE id = NEW.candidate_id
-      AND status IN ('active', 'impeached')
-)
 BEGIN
-    SELECT RAISE(ABORT, 'CANDIDATE_NOT_VOTABLE');
+    SELECT CASE
+        WHEN NOT EXISTS (
+            SELECT 1
+            FROM candidates
+            WHERE id = NEW.candidate_id
+              AND status IN ('active', 'impeached')
+        )
+        THEN RAISE(ABORT, 'CANDIDATE_NOT_AVAILABLE')
+    END;
 END;
 
 
--- 投票成功后更新统计
+-- =========================================
+-- 8. 投票后自动更新候选人统计
+-- =========================================
+
 CREATE TRIGGER IF NOT EXISTS trg_vote_update_candidate
 AFTER INSERT ON vote_log
 FOR EACH ROW
 BEGIN
-
     UPDATE candidates
     SET
-        upvote_count = upvote_count +
-            CASE
+        upvote_count = upvote_count
+            + CASE
                 WHEN NEW.vote_type = 'up' THEN 1
                 ELSE 0
-            END,
+              END,
 
-        downvote_count = downvote_count +
-            CASE
+        downvote_count = downvote_count
+            + CASE
                 WHEN NEW.vote_type = 'down' THEN 1
                 ELSE 0
-            END,
+              END,
 
-        first_upvote_at =
-            CASE
-                WHEN NEW.vote_type = 'up'
-                THEN COALESCE(first_upvote_at, NEW.created_at)
-                ELSE first_upvote_at
-            END,
+        first_upvote_at = CASE
+            WHEN NEW.vote_type = 'up'
+                 AND first_upvote_at IS NULL
+            THEN NEW.created_at
+            ELSE first_upvote_at
+        END,
 
-        updated_at = NEW.created_at,
+        status = CASE
+            WHEN status IN ('active', 'impeached') THEN
+                CASE
+                    WHEN (
+                        downvote_count
+                        + CASE
+                            WHEN NEW.vote_type = 'down' THEN 1
+                            ELSE 0
+                          END
+                    ) > (
+                        upvote_count
+                        + CASE
+                            WHEN NEW.vote_type = 'up' THEN 1
+                            ELSE 0
+                          END
+                    )
+                    THEN 'impeached'
+                    ELSE 'active'
+                END
+            ELSE status
+        END,
 
-        status =
-            CASE
-                WHEN status IN ('active', 'impeached')
-                THEN
-                    CASE
-                        WHEN (
-                            downvote_count +
-                            CASE
-                                WHEN NEW.vote_type = 'down' THEN 1
-                                ELSE 0
-                            END
-                        ) > (
-                            upvote_count +
-                            CASE
-                                WHEN NEW.vote_type = 'up' THEN 1
-                                ELSE 0
-                            END
-                        )
-                        THEN 'impeached'
-                        ELSE 'active'
-                    END
-                ELSE status
-            END
+        updated_at = unixepoch()
 
     WHERE id = NEW.candidate_id;
-
 END;
-
-
--- ------------------------------------------------------------
--- Schema 完成
--- ------------------------------------------------------------
