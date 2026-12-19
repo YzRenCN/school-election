@@ -6,7 +6,7 @@ name = "school-election"
 pages_build_output_dir = "./public"
 
 # Workers Runtime 兼容日期
-compatibility_date = "2026-12-20"
+compatibility_date = "2026-12-19"
 
 # D1 Database
 [[d1_databases]]
