@@ -1,0 +1,104 @@
+
+# ============================================================
+# 校长选举委员会
+# Cloudflare Pages Configuration
+# ============================================================
+
+name = "school-election-committee"
+
+# 纯静态 HTML 项目，网站根目录为构建输出目录
+pages_build_output_dir = "."
+
+# Workers Runtime 兼容日期
+compatibility_date = "2026-12-20"
+
+
+# ------------------------------------------------------------
+# D1 Database
+# ------------------------------------------------------------
+
+[[d1_databases]]
+binding = "DB"
+database_name = "school-election-db"
+
+# 创建 D1 后，替换为真实 Database ID
+database_id = "2c558dfc-ef22-4ec6-8a58-d72d55e2fa6b"
+
+
+# ------------------------------------------------------------
+# KV Namespace
+# ------------------------------------------------------------
+
+[[kv_namespaces]]
+binding = "
+# ============================================================
+# 校长选举委员会
+# Cloudflare Pages Configuration
+# ============================================================
+
+name = "school-election-committee"
+
+# 纯静态 HTML 项目，网站根目录为构建输出目录
+pages_build_output_dir = "."
+
+# Workers Runtime 兼容日期
+compatibility_date = "2026-12-20"
+
+
+# ------------------------------------------------------------
+# D1 Database
+# ------------------------------------------------------------
+
+[[d1_databases]]
+binding = "DB"
+database_name = "school-election-db"
+
+# 创建 D1 后，替换为真实 Database ID
+database_id = "2c558dfc-ef22-4ec6-8a58-d72d55e2fa6b"
+
+
+# ------------------------------------------------------------
+# KV Namespace
+# ------------------------------------------------------------
+
+[[kv_namespaces]]
+binding = "CANDIDATE_CACHE"
+
+# 创建 KV 后，替换为真实 Namespace ID
+id = "02dc5dfbd44444e0878f17ce5e4f3606"
+
+
+# ------------------------------------------------------------
+# Environment Variables
+# 不要在这里填写秘密密钥
+# ------------------------------------------------------------
+
+[vars]
+APP_ENV = "production"
+SITE_NAME = "校长选举委员会"
+CACHE_TTL = "60"
+TIMEZONE = "UTC"
+
+# IP 哈希密钥等秘密信息：
+# 请在 Cloudflare Pages 控制台配置 Secrets。
+# 不要提交到 GitHub。
+"
+
+# 创建 KV 后，替换为真实 Namespace ID
+id = "CANDIDATE_CACHE"
+
+
+# ------------------------------------------------------------
+# Environment Variables
+# 不要在这里填写秘密密钥
+# ------------------------------------------------------------
+
+[vars]
+APP_ENV = "production"
+SITE_NAME = "校长选举委员会"
+CACHE_TTL = "60"
+TIMEZONE = "UTC"
+
+# IP 哈希密钥等秘密信息：
+# 请在 Cloudflare Pages 控制台配置 Secrets。
+# 不要提交到 GitHub。
