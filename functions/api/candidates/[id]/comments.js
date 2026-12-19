@@ -10,7 +10,7 @@ import {
   verifyReferer,
   validCandidateId,
   requestError
-} from "/functions/_lib/utils.js";
+} from "functions/_lib/utils.js";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
