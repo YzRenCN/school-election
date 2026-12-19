@@ -1,0 +1,195 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#a90000">
+  <meta name="description" content="校长选举委员会——严肃投票，快乐整活。纯属娱乐。">
+  <title>校长选举委员会 · 全国校园风云人物评选</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="top-strip">
+    <span>中华人民共和国校园娱乐事务管理局（虚构）</span>
+    <span id="current-date">今日公示</span>
+  </div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="emblem" aria-hidden="true">校</div>
+      <div class="header-title">
+        <p class="header-kicker">校园民主建设 · 网络意见征集平台</p>
+        <h1>校长选举委员会</h1>
+        <p class="header-subtitle">全国校园风云人物评选活动 · 官方指定整活现场</p>
+      </div>
+      <div class="header-stamp" aria-hidden="true">公开<br>公正<br>好玩</div>
+    </div>
+    <nav class="main-nav" aria-label="主导航">
+      <a href="#home" class="nav-link active">首页</a>
+      <a href="#ranking" class="nav-link">风云榜</a>
+      <a href="#create" class="nav-link">参选登记</a>
+      <a href="#notice" class="nav-link">选举公告</a>
+    </nav>
+  </header>
+
+  <main class="page-shell">
+    <section class="hero-panel">
+      <div class="hero-copy">
+        <div class="notice-tag">重要通知 · 第 001 号</div>
+        <h2>校园风云人物<br><span>选举活动正式启动！</span></h2>
+        <p>谁能问鼎校园权力巅峰？谁又将遭遇全网弹劾？群众的眼睛是雪亮的，投票的手是自由的。</p>
+        <div class="hero-actions">
+          <a class="button button-red" href="#candidates">查看候选人</a>
+          <a class="button button-outline" href="#create">我要参选</a>
+        </div>
+      </div>
+      <div class="hero-seal" aria-label="纯属娱乐">
+        <span>纯属</span>
+        <strong>娱乐</strong>
+        <small>严禁当真</small>
+      </div>
+      <div class="hero-bottom">本活动不代表任何真实机构、学校或个人立场 · 请勿填写真实校领导个人信息</div>
+    </section>
+
+    <section class="notice-bar" id="notice">
+      <span class="notice-label">滚动公告</span>
+      <p>本次评选采用赞成票与反对票制度。净支持度最高者当选；反对票超过赞成票者将被弹劾。</p>
+    </section>
+
+    <section class="stats-grid" aria-label="活动统计">
+      <div class="stat-card">
+        <span class="stat-label">参选人物</span>
+        <strong id="stat-candidates">—</strong>
+        <small>当前公示候选人</small>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">累计赞成</span>
+        <strong id="stat-upvotes">—</strong>
+        <small>支持的力量</small>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">累计反对</span>
+        <strong id="stat-downvotes">—</strong>
+        <small>群众监督</small>
+      </div>
+      <div class="stat-card stat-highlight">
+        <span class="stat-label">当前最高净支持</span>
+        <strong id="stat-leader">待产生</strong>
+        <small>王座虚位以待</small>
+      </div>
+    </section>
+
+    <section class="section-block" id="candidates">
+      <div class="section-heading" id="ranking">
+        <div>
+          <p class="section-kicker">CANDIDATE BULLETIN</p>
+          <h2>候选人公示名单</h2>
+          <p class="section-description">每一票都很重要，每一次点踩也算数。</p>
+        </div>
+        <div class="sort-control">
+          <label for="sort-select">排列方式</label>
+          <select id="sort-select">
+            <option value="votes">综合净支持榜</option>
+            <option value="new">最新登记</option>
+            <option value="random">随机巡查</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="candidate-list" class="candidate-grid" aria-live="polite">
+        <div class="loading-state">正在调取候选人档案……</div>
+      </div>
+      <div class="load-more-wrap">
+        <button id="load-more" class="button button-outline" type="button" hidden>加载更多候选人</button>
+      </div>
+    </section>
+
+    <section class="section-block create-section" id="create">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">REGISTRATION OFFICE</p>
+          <h2>候选人参选登记</h2>
+          <p class="section-description">想要竞选？先提交你的个人档案。</p>
+        </div>
+        <span class="document-seal">登记处</span>
+      </div>
+
+      <form id="create-form" class="paper-form">
+        <div class="form-grid">
+          <label class="field">
+            <span>候选人姓名 <b>*</b></span>
+            <input id="candidate-name" name="name" type="text" minlength="2" maxlength="30" required placeholder="例如：隔壁班的王主任">
+            <small>2—30 个字符，请勿填写真实校领导姓名。</small>
+          </label>
+          <label class="field">
+            <span>头像图片 HTTPS 地址 <b>*</b></span>
+            <input id="candidate-avatar" name="avatar_url" type="url" maxlength="2048" required placeholder="https://example.com/avatar.jpg">
+            <small>请使用 HTTPS 图片链接，不支持上传本地图片。</small>
+          </label>
+          <label class="field field-full">
+            <span>竞选宣言 / 一句话简介 <b>*</b></span>
+            <textarea id="candidate-bio" name="bio" minlength="1" maxlength="100" required rows="3" placeholder="例如：主打一个公平，主打一个能吃苦（吃别人的苦）。"></textarea>
+            <small>最多 100 个字符，禁止人身攻击、歧视和违法内容。</small>
+          </label>
+        </div>
+        <div class="form-footer">
+          <p>提交即表示你理解：本网站为虚构娱乐投票活动。</p>
+          <button class="button button-red" type="submit" id="create-submit">提交参选申请</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="rules-panel">
+      <div class="rules-title">
+        <span class="rules-icon">!</span>
+        <div>
+          <p class="section-kicker">ELECTION RULES</p>
+          <h2>选举办法（娱乐版）</h2>
+        </div>
+      </div>
+      <div class="rules-grid">
+        <article>
+          <strong>01 · 赞成与反对</strong>
+          <p>每位用户可对同一候选人投赞成票或反对票。每个 IP 对同一候选人每个 UTC 自然小时只能投一次。</p>
+        </article>
+        <article>
+          <strong>02 · 当选规则</strong>
+          <p>净支持度 = 赞成票 − 反对票。净支持度最高的候选人获得当选资格。</p>
+        </article>
+        <article>
+          <strong>03 · 弹劾规则</strong>
+          <p>当反对票数超过赞成票数时，候选人进入弹劾状态。</p>
+        </article>
+        <article>
+          <strong>04 · 新人观察期</strong>
+          <p>新候选人 3 小时内没有获得赞成票，将被自动淘汰并保留历史记录。</p>
+        </article>
+      </div>
+      <p class="rules-footnote">提示：投票限制以服务器记录为准。浏览器本地提示仅用于提醒，不代表服务器已接受投票。</p>
+    </section>
+
+    <footer class="site-footer">
+      <div class="footer-emblem">校</div>
+      <div>
+        <strong>校长选举委员会（虚构）</strong>
+        <p>纯属娱乐 · 理性整活 · 请勿冒用真实人物身份</p>
+        <p>本平台与任何政府部门、学校及真实选举活动无关。</p>
+      </div>
+      <a href="#home">返回顶部 ↑</a>
+    </footer>
+  </main>
+
+  <div id="detail-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+      <button class="modal-close" type="button" aria-label="关闭" data-close-modal>×</button>
+      <div id="detail-content"></div>
+    </section>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
