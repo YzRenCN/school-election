@@ -1,220 +1,241 @@
-// functions/api/candidates/[id]/comments.js
+// functions/_lib/utils.js
+// 公共工具函数：供所有 Pages Functions 共用
 
-import {
-  success,
-  fail,
-  readJson,
-  cleanText,
-  textLength,
-  containsBlockedWords,
-  verifyReferer,
-  validCandidateId,
-  requestError
-} from "../../../_lib/utils.js";
-
-const DEFAULT_LIMIT = 20;
-const MAX_LIMIT = 50;
-
-function isPureLink(text) {
-  const value = text.trim();
-
-  const urlPattern =
-    /^(?:(?:https?:\/\/)|(?:www\.))[^\s]+$/i;
-
-  const domainPattern =
-    /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?$/i;
-
-  return urlPattern.test(value) || domainPattern.test(value);
+export function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    }
+  });
 }
 
-async function checkCandidate(env, candidateId) {
-  return await env.DB.prepare(`
-    SELECT id, status
-    FROM candidates
-    WHERE id = ?
-      AND status IN ('active', 'impeached', 'elected')
-  `)
-    .bind(candidateId)
-    .first();
+export function success(data = {}, status = 200) {
+  return jsonResponse({
+    success: true,
+    data
+  }, status);
 }
 
-export async function onRequestGet({ request, env, params }) {
+export function fail(error, message, status = 400) {
+  return jsonResponse({
+    success: false,
+    error,
+    message
+  }, status);
+}
+
+export async function readJson(request, maxBytes = 8192) {
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+
+  if (contentLength > maxBytes) {
+    const error = new Error("REQUEST_TOO_LARGE");
+    error.status = 413;
+    throw error;
+  }
+
+  const text = await request.text();
+
+  if (new TextEncoder().encode(text).length > maxBytes) {
+    const error = new Error("REQUEST_TOO_LARGE");
+    error.status = 413;
+    throw error;
+  }
+
   try {
-    if (!env.DB) {
-      return fail("SERVICE_NOT_CONFIGURED", "数据库尚未完成配置。", 503);
+    const body = JSON.parse(text);
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new Error("INVALID_JSON");
     }
 
-    const candidateId = params.id;
-
-    if (!validCandidateId(candidateId)) {
-      return fail("INVALID_CANDIDATE_ID", "候选人编号不正确。", 400);
-    }
-
-    const candidate = await checkCandidate(env, candidateId);
-
-    if (!candidate) {
-      return fail("CANDIDATE_NOT_FOUND", "没有找到这位候选人。", 404);
-    }
-
-    const url = new URL(request.url);
-
-    const page = Math.max(
-      1,
-      Math.min(
-        100000,
-        Number.parseInt(url.searchParams.get("page") || "1", 10) || 1
-      )
-    );
-
-    const limit = Math.max(
-      1,
-      Math.min(
-        MAX_LIMIT,
-        Number.parseInt(url.searchParams.get("limit") || String(DEFAULT_LIMIT), 10) || DEFAULT_LIMIT
-      )
-    );
-
-    const offset = (page - 1) * limit;
-
-    const countResult = await env.DB.prepare(`
-      SELECT COUNT(*) AS total
-      FROM comments
-      WHERE candidate_id = ?
-        AND status = 'visible'
-    `)
-      .bind(candidateId)
-      .first();
-
-    const total = Number(countResult?.total || 0);
-
-    const result = await env.DB.prepare(`
-      SELECT
-        id,
-        candidate_id,
-        nickname,
-        content,
-        created_at
-      FROM comments
-      WHERE candidate_id = ?
-        AND status = 'visible'
-      ORDER BY created_at DESC, id DESC
-      LIMIT ? OFFSET ?
-    `)
-      .bind(candidateId, limit, offset)
-      .all();
-
-    return success({
-      comments: result.results || [],
-      pagination: {
-        page,
-        limit,
-        total,
-        total_pages: Math.ceil(total / limit),
-        has_more: page * limit < total
-      }
-    });
-
-  } catch (error) {
-    return fail("SERVER_ERROR", "获取评论失败，请稍后重试。", 500);
+    return body;
+  } catch {
+    const error = new Error("INVALID_JSON");
+    error.status = 400;
+    throw error;
   }
 }
 
-export async function onRequestPost({ request, env, params }) {
-  try {
-    if (!env.DB) {
-      return fail("SERVICE_NOT_CONFIGURED", "数据库尚未完成配置。", 503);
-    }
-
-    const candidateId = params.id;
-
-    if (!validCandidateId(candidateId)) {
-      return fail("INVALID_CANDIDATE_ID", "候选人编号不正确。", 400);
-    }
-
-    if (!verifyReferer(request)) {
-      return fail("INVALID_REFERER", "请求来源验证失败，请从网站页面发表评论。", 403);
-    }
-
-    const candidate = await checkCandidate(env, candidateId);
-
-    if (!candidate) {
-      return fail("CANDIDATE_NOT_FOUND", "没有找到这位候选人，或者该候选人已结束参选。", 404);
-    }
-
-    let body;
-
-    try {
-      body = await readJson(request, 8192);
-    } catch (error) {
-      return requestError(error);
-    }
-
-    const nickname = cleanText(body.nickname);
-    const content = cleanText(body.content);
-
-    if (!nickname || !content) {
-      return fail("MISSING_FIELDS", "请填写昵称和评论内容。", 400);
-    }
-
-    if (textLength(nickname) < 1 || textLength(nickname) > 20) {
-      return fail("INVALID_NICKNAME", "昵称必须为 1～20 个字符。", 422);
-    }
-
-    if (textLength(content) < 1 || textLength(content) > 200) {
-      return fail("INVALID_COMMENT_LENGTH", "评论必须为 1～200 个字符。", 422);
-    }
-
-    if (isPureLink(content)) {
-      return fail("PURE_LINK_NOT_ALLOWED", "评论不能只包含网址，请发表有实际内容的观点。", 422);
-    }
-
-    if (containsBlockedWords(nickname, content)) {
-      return fail("CONTENT_REJECTED", "评论包含不适宜内容，请修改后重新提交。", 422);
-    }
-
-    const id = crypto.randomUUID();
-    const now = Math.floor(Date.now() / 1000);
-
-    const insertResult = await env.DB.prepare(`
-      INSERT INTO comments (
-        id,
-        candidate_id,
-        nickname,
-        content,
-        status,
-        created_at
-      )
-      VALUES (?, ?, ?, ?, 'visible', ?)
-    `)
-      .bind(id, candidateId, nickname, content, now)
-      .run();
-
-    if (!insertResult.success) {
-      return fail("COMMENT_FAILED", "评论提交失败，请稍后重试。", 500);
-    }
-
-    const commentCountResult = await env.DB.prepare(`
-      SELECT COUNT(*) AS total
-      FROM comments
-      WHERE candidate_id = ?
-        AND status = 'visible'
-    `)
-      .bind(candidateId)
-      .first();
-
-    return success({
-      message: "发言成功，已记录你的精彩观点！",
-      comment: {
-        id,
-        candidate_id: candidateId,
-        nickname,
-        content,
-        created_at: now
-      },
-      comment_count: Number(commentCountResult?.total || 0)
-    }, 201);
-
-  } catch (error) {
-    return fail("SERVER_ERROR", "发表评论失败，请稍后重试。", 500);
+export function cleanText(value) {
+  if (typeof value !== "string") {
+    return "";
   }
+
+  return value
+    .normalize("NFC")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .trim();
+}
+
+export function textLength(value) {
+  return Array.from(String(value || "")).length;
+}
+
+const BLOCKED_WORDS = [
+  "去死",
+  "杀了",
+  "人肉",
+  "色情",
+  "赌博"
+];
+
+export function containsBlockedWords(...values) {
+  const text = values
+    .filter(value => typeof value === "string")
+    .join(" ")
+    .toLowerCase();
+
+  return BLOCKED_WORDS.some(word => text.includes(word));
+}
+
+export function verifyReferer(request) {
+  const requestUrl = new URL(request.url);
+
+  const origin = request.headers.get("Origin");
+  const referer = request.headers.get("Referer");
+
+  let sourceUrl;
+
+  try {
+    if (origin) {
+      sourceUrl = new URL(origin);
+    } else if (referer) {
+      sourceUrl = new URL(referer);
+    } else {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  return sourceUrl.origin === requestUrl.origin;
+}
+
+export async function getIpHash(request, env) {
+  const secret = env.IP_HASH_SECRET;
+
+  if (typeof secret !== "string" || secret.length < 32) {
+    throw new Error("IP_HASH_SECRET_NOT_CONFIGURED");
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP");
+
+  if (!ip) {
+    throw new Error("IP_UNAVAILABLE");
+  }
+
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    {
+      name: "HMAC",
+      hash: "SHA-256"
+    },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(ip)
+  );
+
+  return Array.from(new Uint8Array(signature))
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export function validateAvatarUrl(value) {
+  if (
+    typeof value !== "string" ||
+    value.length < 1 ||
+    value.length > 2048
+  ) {
+    return false;
+  }
+
+  try {
+    const url = new URL(value);
+
+    if (url.protocol !== "https:") {
+      return false;
+    }
+
+    if (!url.hostname || url.username || url.password) {
+      return false;
+    }
+
+    const hostname = url.hostname.toLowerCase();
+
+    if (
+      hostname === "localhost" ||
+      hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1" ||
+      hostname.startsWith("10.") ||
+      hostname.startsWith("192.168.") ||
+      hostname.startsWith("169.254.")
+    ) {
+      return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function clearCandidateCaches(env) {
+  if (!env.CANDIDATE_CACHE) {
+    return;
+  }
+
+  try {
+    let cursor;
+
+    do {
+      const result = await env.CANDIDATE_CACHE.list({
+        prefix: "candidates:",
+        limit: 1000,
+        cursor
+      });
+
+      await Promise.all(
+        (result.keys || []).map(item =>
+          env.CANDIDATE_CACHE.delete(item.name)
+        )
+      );
+
+      cursor = result.list_complete ? undefined : result.cursor;
+    } while (cursor);
+  } catch {
+    // 缓存清理失败不影响数据库操作结果
+  }
+}
+
+export function requestError(error) {
+  if (error?.status === 413) {
+    return fail(
+      "REQUEST_TOO_LARGE",
+      "提交内容过大，请缩短内容后重试。",
+      413
+    );
+  }
+
+  return fail(
+    "INVALID_REQUEST",
+    "请求内容不正确，请检查后重试。",
+    400
+  );
+}
+
+export function validCandidateId(value) {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
